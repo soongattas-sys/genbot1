@@ -119,11 +119,24 @@ with db() as c:
     c.execute('CREATE INDEX IF NOT EXISTS recent ON jobs(uid,created)')
 
 MODELS={'photo':'black-forest-labs/flux-schnell','video':'minimax/hailuo-02','undress':'minimax/hailuo-02'}
-MOVES={'zoom':'Slow smooth camera push in', 'pan':'Gentle lateral camera pan', 'still':'Static camera, subtle natural movement'}
+MOVES={
+    'slow':'Slow smooth camera push in',
+    'zoom':'Slow smooth camera push in',
+    'pan':'Gentle lateral camera pan',
+    'still':'Static camera, subtle natural movement',
+}
 UNDRESS={
  'slow':'Slowly and naturally takes off outer clothing, fabric sliding from shoulders, realistic skin, natural confident expression',
  'top':'Slowly removes the outer top layer, shoulders and upper back revealed, fabric falling away, gentle movement',
  'full':'Gradually removes clothes piece by piece at a natural pace, fabric sliding down, realistic skin, calm expression',
+}
+# Маппинг размеров UI → aspect_ratio для FLUX Schnell
+ASPECT = {
+    '768x1024': '3:4',
+    '1024x768': '4:3',
+    '768x768': '1:1',
+    '720x1280': '9:16',
+    '1280x720': '16:9',
 }
 API='https://api.replicate.com/v1'
 
@@ -216,24 +229,38 @@ def inputs(d,uid):
     if kind=='photo':
         if not prompt:
             raise Problem('Впишите промпт.')
-        w=int(d.get('w',768) or 768); h=int(d.get('h',1024) or 1024)
-        w=max(256,min(1536,w))//32*32; h=max(256,min(1536,h))//32*32
-        return {'prompt':prompt+' , high detail','width':w,'height':h,'num_outputs':1}
+        wh = f"{int(d.get('w',768) or 768)}x{int(d.get('h',1024) or 1024)}"
+        aspect = ASPECT.get(wh, '3:4')
+        return {
+            'prompt': prompt + ', high detail',
+            'aspect_ratio': aspect,
+            'num_outputs': 1,
+            'go_fast': True,
+            'output_format': 'jpg',
+        }
     img=d.get('image')
     if img is not None:
         _jpeg_raw(img)
     if kind=='video' and not img:
         raise Problem('Прикрепите фото.')
-    move=MOVES.get(d.get('move'),MOVES['slow'])
+    move=MOVES.get(d.get('move'), MOVES['slow'])
     if kind=='undress':
         if not img:
             raise Problem('Прикрепите фото.')
         step=UNDRESS.get(d.get('step'),UNDRESS['slow'])
-        return {'prompt':step+', '+move+', natural motion, no text, no watermark',
-                'duration':6,'resolution':'768p','first_frame_image':upload_image(img)}
+        return {
+            'prompt': step + ', ' + move + ', natural motion, no text, no watermark',
+            'duration': 6,
+            'resolution': '768p',
+            'first_frame_image': upload_image(img),
+        }
     if not prompt:
         raise Problem('Впишите промпт.')
-    out={'prompt':prompt+' , '+move,'duration':6,'resolution':'768p'}
+    out={
+        'prompt': prompt + ', ' + move,
+        'duration': 6,
+        'resolution': '768p',
+    }
     if img:
         out['first_frame_image']=upload_image(img)
     return out
