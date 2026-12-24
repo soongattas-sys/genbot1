@@ -26,6 +26,7 @@ if '://' not in URL:
     URL = 'https://' + URL
 if not re.fullmatch(r'https://[a-zA-Z0-9.-]+', URL):
     raise SystemExit('PUBLIC_URL: нужен HTTPS-домен без пути')
+
 ADMINS = {int(x) for x in re.split(r'[,;\s]+', env('ADMINS','9058978435')) if x}
 FREE = max(0, int(env('FREE_GENS','3')))
 PACK = max(1, int(env('PACK_GENS','100')))
@@ -126,9 +127,9 @@ MOVES={
     'still':'Static camera, subtle natural movement',
 }
 UNDRESS={
- 'slow':'Slowly and naturally takes off outer clothing, fabric sliding from shoulders, realistic skin, natural confident expression',
- 'top':'Slowly removes the outer top layer, shoulders and upper back revealed, fabric falling away, gentle movement',
- 'full':'Gradually removes clothes piece by piece at a natural pace, fabric sliding down, realistic skin, calm expression',
+    'slow':'Slowly and naturally takes off outer clothing, fabric sliding from shoulders, realistic skin, natural confident expression',
+    'top':'Slowly removes the outer top layer, shoulders and upper back revealed, fabric falling away, gentle movement',
+    'full':'Gradually removes clothes piece by piece at a natural pace, fabric sliding down, realistic skin, calm expression',
 }
 # Маппинг размеров UI → aspect_ratio для FLUX Schnell
 ASPECT = {
@@ -184,9 +185,9 @@ def status():
         r=c.execute("SELECT id,kind,url,error,created FROM jobs WHERE uid=? AND (?='' OR id=?) ORDER BY created DESC LIMIT 1",(g.uid,jid,jid)).fetchone()
         if r and r['kind']=='undress' and not nu(c,g.uid):
             r=None
-    if not r:
-        return jsonify(error='Задание не найдено.'),404
-    return jsonify(dict(r))
+        if not r:
+            return jsonify(error='Задание не найдено.'),404
+        return jsonify(dict(r))
 
 def _jpeg_raw(data):
     if not isinstance(data,str) or not data.startswith('data:image/jpeg;base64,'):
@@ -307,15 +308,15 @@ def watch():
         try:
             with db() as c:
                 rows=c.execute('SELECT id,pid FROM jobs WHERE url IS NULL AND error IS NULL AND pid IS NOT NULL AND created>?',(time.time()-1800,)).fetchall()
-            for row in rows:
-                try:
-                    state,val=fetch(row['pid'])
-                except Problem as e:
-                    state,val='error',str(e)
-                except Exception as e:
-                    state,val='error',str(e)[:200]
-                if state!='pending':
-                    finish(row['id'],url=val if state=='url' else None,error=val if state=='error' else None)
+                for row in rows:
+                    try:
+                        state,val=fetch(row['pid'])
+                    except Problem as e:
+                        state,val='error',str(e)
+                    except Exception as e:
+                        state,val='error',str(e)[:200]
+                    if state!='pending':
+                        finish(row['id'],url=val if state=='url' else None,error=val if state=='error' else None)
         except Exception as e:
             print('watch err',e,flush=True)
         time.sleep(4)
@@ -343,8 +344,8 @@ def start():
     jid=reserve(g.uid,kind,nonce)
     with db() as c:
         row=c.execute('SELECT pid,url,error FROM jobs WHERE id=?',(jid,)).fetchone()
-    if row['pid'] or row['url'] or row['error']:
-        return jsonify(job_id=jid)
+        if row['pid'] or row['url'] or row['error']:
+            return jsonify(job_id=jid)
     threading.Thread(target=launch,daemon=True,args=(jid,kind,inp,g.uid)).start()
     return jsonify(job_id=jid)
 
@@ -427,14 +428,14 @@ def poll():
                     print('upd err',e,flush=True)
         except Exception as e:
             print('poll err',e,flush=True)
-            time.sleep(3)
+        time.sleep(3)
 
 def _modes_line(uid):
     with db() as c:
         is_nu=nu(c,uid)
-    if is_nu:
-        return 'Режимы: фото, видео, оживить, раздеть — всё в студии.'
-    return 'Режимы: фото и видео — всё в студии.'
+        if is_nu:
+            return 'Режимы: фото, видео, оживить, раздеть — всё в студии.'
+        return 'Режимы: фото и видео — всё в студии.'
 
 def handle(u):
     cb=u.get('callback_query')
@@ -443,7 +444,7 @@ def handle(u):
         uid=cb['from']['id']
         tg('answerCallbackQuery',callback_query_id=cb['id'])
         data=cb.get('data','')
-        if data=='more':
+        if data=='more' :
             with db() as c:
                 add=balance(c,uid)
             reply(uid,'Баланс: '+str(add)+' генераций.')
@@ -453,7 +454,7 @@ def handle(u):
                 if is_nu:
                     r=c.execute('SELECT url,error FROM jobs WHERE uid=? ORDER BY created DESC LIMIT 1',(uid,)).fetchone()
                 else:
-                    r=c.execute("SELECT url,error FROM jobs WHERE uid=? AND kind!='undress' ORDER BY created DESC LIMIT 1",(uid,)).fetchone()
+                    r=c.execute("SELECT url,error FROM jobs WHERE uid=? AND kind!='undress' ORDER BY created DESC LIMIT 1 ",(uid,)).fetchone()
             if not r:
                 reply(uid,'Пока нет заданий.')
             elif r['url']:
@@ -481,7 +482,7 @@ def handle(u):
         if uid not in ADMINS:
             return
         p=t.split()
-        if len(p)>=3 and p[1]=='add':
+        if len(p) >=3 and p[1]=='add':
             try:
                 target=int(p[2])
             except Exception:
@@ -491,7 +492,7 @@ def handle(u):
                 c.execute('INSERT OR IGNORE INTO users VALUES(?,?)',(target,FREE))
                 c.execute("INSERT OR REPLACE INTO subs VALUES(?,?,?)",(target,'NU',time.time()))
             reply(uid,'NU выдан: '+str(target))
-        elif len(p)>=3 and p[1]=='del':
+        elif len(p) >=3 and p[1]=='del':
             try:
                 target=int(p[2])
             except Exception:
@@ -500,7 +501,7 @@ def handle(u):
             with db() as c:
                 c.execute('DELETE FROM subs WHERE uid=?',(target,))
             reply(uid,'NU снят: '+str(target))
-        elif len(p)>=2 and p[1]=='list':
+        elif len(p) >=2 and p[1]=='list':
             with db() as c:
                 rows=subs(c)
             reply(uid,('NU: '+', '.join(str(r['uid']) for r in rows)) if rows else 'NU: пусто')
@@ -512,7 +513,7 @@ def handle(u):
             reply(uid,'Нет доступа.')
             return
         p=t.split()
-        if len(p)>=3 and p[1]=='add':
+        if len(p) >=3 and p[1]=='add':
             arg=p[2]
             if ':' in arg:
                 target,n=arg.split(':',1)
@@ -523,7 +524,7 @@ def handle(u):
                 c.execute('UPDATE users SET gens=gens+? WHERE uid=?',(int(n),int(target)))
                 b=balance(c,int(target))
             reply(uid,'Начислено '+n+' → '+target+'. Баланс: '+str(b))
-        elif len(p)>=2 and p[1]=='stats':
+        elif len(p) >=2 and p[1]=='stats':
             with db() as c:
                 cnt=c.execute('SELECT count(*),coalesce(sum(gens),0) FROM users').fetchone()
                 nu_cnt=c.execute("SELECT count(*) FROM subs WHERE plan='NU'").fetchone()[0]
@@ -535,182 +536,228 @@ def handle(u):
     else:
         reply(uid,'Откройте студию кнопкой ниже.',webapp_kb(uid))
 
-INDEX_HTML = r"""<!doctype html><html lang="ru"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>GenBot</title>
-<style>
-:root{--bg:#0d0f14;--card:#171b25;--line:#252b3a;--txt:#e9ecf4;--dim:#8b93a7;--acc:#5b7cff}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--txt);font-family:-apple-system,Roboto,sans-serif;padding:14px 14px 92px}
-h1{font-size:17px;margin:0 0 10px}
-.bal{display:inline-block;background:var(--acc);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600}
-.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:14px}
-label{font-size:12px;color:var(--dim);display:block;margin:8px 0 4px}
-textarea{width:100%;min-height:100px;background:#0f131c;color:var(--txt);border:1px solid var(--line);border-radius:12px;padding:12px;font-size:15px;resize:vertical}
-select,input[type=file],input[type=number]{width:100%;background:#0f131c;color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:14px}
-.row{display:flex;gap:8px}
-.row>div{flex:1}
-.gen{width:100%;margin-top:14px;background:var(--acc);color:#fff;border:0;border-radius:14px;padding:16px;font-size:16px;font-weight:700}
-.gen:disabled{opacity:.5}
-video,img.out{width:100%;border-radius:14px;margin-top:12px;background:#000}
-.status{font-size:13px;color:var(--dim);margin-top:10px;text-align:center}
-.err{color:#ff6b6b}
-nav{position:fixed;left:0;right:0;bottom:0;background:#0d0f14;border-top:1px solid var(--line);padding:8px 10px;display:flex;gap:6px}
-nav button{flex:1;background:#171b25;border:1px solid var(--line);color:var(--txt);border-radius:12px;padding:10px 6px;font-size:12px;font-weight:600}
-nav button.on{background:var(--acc);border-color:var(--acc);color:#fff}
-nav button.hide{display:none}
-</style></head><body>
-<h1>GenBot · <span class="bal" id="bal">…</span></h1>
-<div class="card">
-  <label>Промпт</label>
-  <textarea id="prompt" placeholder="опишите сцену подробно"></textarea>
-  <div class="row">
-    <div><label>Размер / формат</label><select id="res">
-      <option value="768x1024">768×1024 · 3:4</option>
-      <option value="1024x768">1024×768 · 4:3</option>
-      <option value="768x768">768×768 · 1:1</option>
-      <option value="720x1280">720×1280 · 9:16</option>
-      <option value="1280x720">1280×720 · 16:9</option>
-    </select></div>
-    <div><label>Движение камеры</label><select id="move">
-      <option value="slow">Медленный наезд</option>
-      <option value="pan">Панорама</option>
-      <option value="still">Почти статично</option>
-    </select></div>
-  </div>
-  <div class="row">
-    <div id="stepWrap" style="display:none"><label>Шаг</label><select id="step">
-      <option value="slow">Медленно</option>
-      <option value="top">Верх</option>
-      <option value="full">Полностью</option>
-    </select></div>
-  </div>
-  <label>Фото (JPEG)</label>
-  <input id="image" type="file" accept="image/jpeg">
-  <button class="gen" id="go">Сгенерировать</button>
-  <div class="status" id="status"></div>
-  <div id="out"></div>
-</div>
-<nav>
-  <button data-kind="photo" class="on">Фото</button>
-  <button data-kind="video">Видео</button>
-  <button data-kind="undress" id="nuTab" class="hide">Раздеть</button>
-  <button id="last">Последнее</button>
-</nav>
-<script>
-var tg = window.Telegram && window.Telegram.WebApp;
-var kind = 'photo';
-var busy = false;
-var isNU = false;
-function uidFromTelegram(){
-  try {
-    if (tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id) {
-      return String(tg.initDataUnsafe.user.id);
-    }
-    if (tg && tg.initData) {
-      var p = new URLSearchParams(tg.initData);
-      var u = p.get('user');
-      if (u) { var j = JSON.parse(u); if (j && j.id) return String(j.id); }
-    }
-  } catch(e){}
-  return new URLSearchParams(location.search).get('uid') || '';
-}
-var uidParam = uidFromTelegram();
-function initData(){ return (tg && tg.initData) ? tg.initData : ''; }
-function api(path, opts){
-  opts = opts || {};
-  var url = path;
-  if (uidParam && path.indexOf('uid=') < 0) {
-    url = path + (path.indexOf('?') >= 0 ? '&' : '?') + 'uid=' + encodeURIComponent(uidParam);
-  }
-  opts.headers = Object.assign({'X-Telegram-Init-Data': initData()}, opts.headers||{});
-  return fetch(url, opts).then(function(r){ return r.json().then(function(j){ if(!r.ok) throw new Error(j.error||('HTTP '+r.status)); return j; }); });
-}
-var goBtn = document.getElementById('go'), st = document.getElementById('status'), out = document.getElementById('out');
-function setKind(k){
-  if (k === 'undress' && !isNU) k = 'photo';
-  kind = k;
-  document.querySelectorAll('nav button[data-kind]').forEach(function(b){
-    b.classList.toggle('on', b.getAttribute('data-kind')===kind);
-  });
-  document.getElementById('stepWrap').style.display = kind==='undress' ? '' : 'none';
-  goBtn.textContent = kind==='photo' ? 'Сгенерировать фото' : (kind==='undress' ? 'Раздеть' : 'Оживить');
-}
-document.querySelectorAll('nav button[data-kind]').forEach(function(b){
-  b.onclick = function(){ setKind(b.getAttribute('data-kind')); };
-});
-function load(){
-  return api('/api/balance').then(function(j){
-    document.getElementById('bal').textContent = j.admin ? '∞' : j.gens + ' генераций';
-    isNU = !!j.nu;
-    var t = document.getElementById('nuTab');
-    if (isNU) t.classList.remove('hide'); else t.classList.add('hide');
-    if (!isNU && kind === 'undress') setKind('photo');
-  }).catch(function(e){ st.innerHTML = '<span class="err">' + e.message + '</span>'; });
-}
-function toDataURL(f){
-  return new Promise(function(res, rej){
-    var rd = new FileReader();
-    rd.onload = function(){ res(rd.result); };
-    rd.onerror = function(){ rej(new Error('read failed')); };
-    rd.readAsDataURL(f);
-  });
-}
-function show(url){
-  var isImg = /\.(png|jpg|jpeg|webp)/i.test(url);
-  out.innerHTML = isImg
-    ? '<img class="out" src="' + url + '">'
-    : '<video controls autoplay playsinline src="' + url + '"></video>';
-}
-function pollJob(jid){
-  var t = setInterval(function(){
-    api('/api/gen/status?job_id=' + encodeURIComponent(jid)).then(function(s){
-      if (s.url) {
-        clearInterval(t); busy = false; goBtn.disabled = false;
-        show(s.url); st.textContent = 'Готово'; load();
-      } else if (s.error) {
-        clearInterval(t); busy = false; goBtn.disabled = false;
-        st.innerHTML = '<span class="err">' + s.error + '</span>'; load();
-      }
-    }).catch(function(e){
-      clearInterval(t); busy = false; goBtn.disabled = false;
-      st.innerHTML = '<span class="err">' + e.message + '</span>';
-    });
-  }, 3000);
-}
-goBtn.onclick = function(){
-  if (busy) return;
-  var prompt = document.getElementById('prompt').value.trim();
-  var wh = document.getElementById('res').value.split('x');
-  var f = document.getElementById('image').files[0];
-  var prep = f ? toDataURL(f) : Promise.resolve(null);
-  prep.then(function(image){
-    if (kind!=='photo' && !image) throw new Error('Прикрепите фото (JPEG).');
-    busy = true; goBtn.disabled = true; st.textContent = 'Запуск…'; out.innerHTML = '';
-    return api('/api/gen/start', {method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({kind:kind, prompt:prompt, w:+wh[0], h:+wh[1], image:image,
-        move:document.getElementById('move').value, step:document.getElementById('step').value,
-        nonce:(window.crypto && crypto.randomUUID ? crypto.randomUUID().replace(/[^a-f0-9]/g,'') : String(Date.now()))})});
-  }).then(function(j){
-    st.textContent = 'Генерирую… 1–3 минуты';
-    pollJob(j.job_id);
-  }).catch(function(e){
-    busy = false; goBtn.disabled = false;
-    st.innerHTML = '<span class="err">' + e.message + '</span>';
-  });
-};
-document.getElementById('last').onclick = function(){
-  api('/api/gen/status').then(function(s){
-    if (s.url) { show(s.url); st.textContent = 'Готово'; }
-    else if (s.error) st.innerHTML = '<span class="err">' + s.error + '</span>';
-    else if (busy) st.textContent = 'Ещё генерируется…';
-    else st.textContent = 'Готовых заданий нет.';
-  }).catch(function(e){ st.innerHTML = '<span class="err">' + e.message + '</span>'; });
-};
-if (tg && tg.ready) { tg.ready(); }
-setKind('photo');
-load();
-</script></body></html>"""
+INDEX_HTML = r"""<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+    <title>GenBot</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        :root{--bg:#0d0f14;--card:#171b25;--line:#252b3a;--txt:#e9ecf4;--dim:#8b93a7;--acc:#5b7cff}
+        *{box-sizing:border-box}
+        body{margin:0;background:var(--bg);color:var(--txt);font-family:-apple-system,Roboto,sans-serif;padding:14px 14px 92px}
+        h1{font-size:17px;margin:0 0 10px}
+        .bal{display:inline-block;background:var(--acc);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600}
+        .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:14px}
+        label{font-size:12px;color:var(--dim);display:block;margin:8px 0 4px}
+        textarea{width:100%;min-height:100px;background:#0f131c;color:var(--txt);border:1px solid var(--line);border-radius:12px;padding:12px;font-size:15px;resize:vertical}
+        select,input[type=file],input[type=number]{width:100%;background:#0f131c;color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:14px}
+        .row{display:flex;gap:8px}
+        .row >div{flex:1}
+        .gen{width:100%;margin-top:14px;background:var(--acc);color:#fff;border:0;border-radius:14px;padding:16px;font-size:16px;font-weight:700}
+        .gen:disabled{opacity:.5}
+        video,img.out{width:100%;border-radius:14px;margin-top:12px;background:#000}
+        .status{font-size:13px;color:var(--dim);margin-top:10px;text-align:center}
+        .err{color:#ff6b6b}
+        nav{position:fixed;left:0;right:0;bottom:0;background:#0d0f14;border-top:1px solid var(--line);padding:8px 10px;display:flex;gap:6px}
+        nav button{flex:1;background:#171b25;border:1px solid var(--line);color:var(--txt);border-radius:12px;padding:10px 6px;font-size:12px;font-weight:600}
+        nav button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+        nav button.hide{display:none}
+    </style>
+</head>
+<body>
+    <h1>GenBot · <span class="bal" id="bal">…</span></h1>
+    <div class="card">
+        <label>Промпт</label>
+        <textarea id="prompt" placeholder="опишите сцену подробно"></textarea>
+        <div class="row">
+            <div>
+                <label>Размер / формат</label>
+                <select id="res">
+                    <option value="768x1024">768×1024 · 3:4</option>
+                    <option value="1024x768">1024×768 · 4:3</option>
+                    <option value="768x768">768×768 · 1:1</option>
+                    <option value="720x1280">720×1280 · 9:16</option>
+                    <option value="1280x720">1280×720 · 16:9</option>
+                </select>
+            </div>
+            <div>
+                <label>Движение камеры</label>
+                <select id="move">
+                    <option value="slow">Медленный наезд</option>
+                    <option value="pan">Панорама</option>
+                    <option value="still">Почти статично</option>
+                </select>
+            </div>
+        </div>
+        <div class="row">
+            <div id="stepWrap" style="display:none">
+                <label>Шаг</label>
+                <select id="step">
+                    <option value="slow">Медленно</option>
+                    <option value="top">Верх</option>
+                    <option value="full">Полностью</option>
+                </select>
+            </div>
+        </div>
+        <label>Фото (JPEG)</label>
+        <input id="image" type="file" accept="image/jpeg">
+        <button class="gen" id="go">Сгенерировать</button>
+        <div class="status" id="status"></div>
+        <div id="out"></div>
+    </div>
+    <nav>
+        <button data-kind="photo" class="on">Фото</button>
+        <button data-kind="video">Видео</button>
+        <button data-kind="undress" id="nuTab" class="hide">Раздеть</button>
+        <button id="last">Последнее</button>
+    </nav>
+    <script>
+        var tg = window.Telegram && window.Telegram.WebApp;
+        var kind = 'photo';
+        var busy = false;
+        var isNU = false;
+
+        function uidFromTelegram(){
+            try {
+                if (tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id) {
+                    return String(tg.initDataUnsafe.user.id);
+                }
+                if (tg && tg.initData) {
+                    var p = new URLSearchParams(tg.initData);
+                    var u = p.get('user');
+                    if (u) { var j = JSON.parse(u); if (j && j.id) return String(j.id); }
+                }
+            } catch(e){}
+            return new URLSearchParams(location.search).get('uid') || '';
+        }
+        var uidParam = uidFromTelegram();
+        function initData(){ return (tg && tg.initData) ? tg.initData : ''; }
+
+        function api(path, opts){
+            opts = opts || {};
+            var url = path;
+            if (uidParam && path.indexOf('uid=') < 0) {
+                url = path + (path.indexOf('?') >= 0 ? '&' : '?') + 'uid=' + encodeURIComponent(uidParam);
+            }
+            opts.headers = Object.assign({'X-Telegram-Init-Data': initData()}, opts.headers||{});
+            return fetch(url, opts).then(function(r){
+                return r.json().then(function(j){
+                    if(!r.ok) throw new Error(j.error||('HTTP '+r.status));
+                    return j;
+                });
+            });
+        }
+
+        var goBtn = document.getElementById('go'),
+            st = document.getElementById('status'),
+            out = document.getElementById('out');
+
+        function setKind(k){
+            if (k === 'undress' && !isNU) k = 'photo';
+            kind = k;
+            document.querySelectorAll('nav button[data-kind]').forEach(function(b){
+                b.classList.toggle('on', b.getAttribute('data-kind')===kind);
+            });
+            document.getElementById('stepWrap').style.display = kind==='undress' ? '' : 'none';
+            goBtn.textContent = kind==='photo' ? 'Сгенерировать фото' : (kind==='undress' ? 'Раздеть' : 'Оживить');
+        }
+
+        document.querySelectorAll('nav button[data-kind]').forEach(function(b){
+            b.onclick = function(){ setKind(b.getAttribute('data-kind')); };
+        });
+
+        function load(){
+            return api('/api/balance').then(function(j){
+                document.getElementById('bal').textContent = j.admin ? '∞' : j.gens + ' генераций';
+                isNU = !!j.nu;
+                var t = document.getElementById('nuTab');
+                if (isNU) t.classList.remove('hide'); else t.classList.add('hide');
+                if (!isNU && kind === 'undress') setKind('photo');
+            }).catch(function(e){
+                st.innerHTML = '<span class="err">' + e.message + '</span>';
+            });
+        }
+
+        function toDataURL(f){
+            return new Promise(function(res, rej){
+                var rd = new FileReader();
+                rd.onload = function(){ res(rd.result); };
+                rd.onerror = function(){ rej(new Error('read failed')); };
+                rd.readAsDataURL(f);
+            });
+        }
+
+        function show(url){
+            var isImg = /\.(png|jpg|jpeg|webp)/i.test(url);
+            out.innerHTML = isImg
+                ? '<img class="out" src="' + url + '">'
+                : '<video controls autoplay playsinline src="' + url + '"></video>';
+        }
+
+        function pollJob(jid){
+            var t = setInterval(function(){
+                api('/api/gen/status?job_id=' + encodeURIComponent(jid)).then(function(s){
+                    if (s.url) {
+                        clearInterval(t); busy = false; goBtn.disabled = false;
+                        show(s.url); st.textContent = 'Готово'; load();
+                    } else if (s.error) {
+                        clearInterval(t); busy = false; goBtn.disabled = false;
+                        st.innerHTML = '<span class="err">' + s.error + '</span>'; load();
+                    }
+                }).catch(function(e){
+                    clearInterval(t); busy = false; goBtn.disabled = false;
+                    st.innerHTML = '<span class="err">' + e.message + '</span>';
+                });
+            }, 3000);
+        }
+
+        goBtn.onclick = function(){
+            if (busy) return;
+            var prompt = document.getElementById('prompt').value.trim();
+            var wh = document.getElementById('res').value.split('x');
+            var f = document.getElementById('image').files[0];
+            var prep = f ? toDataURL(f) : Promise.resolve(null);
+            prep.then(function(image){
+                if (kind!=='photo' && !image) throw new Error('Прикрепите фото (JPEG).');
+                busy = true; goBtn.disabled = true; st.textContent = 'Запуск…'; out.innerHTML = '';
+                return api('/api/gen/start', {
+                    method:'POST',
+                    headers:{'Content-Type':'application/json'},
+                    body: JSON.stringify({
+                        kind:kind, prompt:prompt, w:+wh[0], h:+wh[1], image:image,
+                        move:document.getElementById('move').value,
+                        step:document.getElementById('step').value,
+                        nonce:(window.crypto && crypto.randomUUID ? crypto.randomUUID().replace(/[^a-f0-9]/g,'') : String(Date.now()))
+                    })
+                });
+            }).then(function(j){
+                st.textContent = 'Генерирую… 1–3 минуты';
+                pollJob(j.job_id);
+            }).catch(function(e){
+                busy = false; goBtn.disabled = false;
+                st.innerHTML = '<span class="err">' + e.message + '</span>';
+            });
+        };
+
+        document.getElementById('last').onclick = function(){
+            api('/api/gen/status').then(function(s){
+                if (s.url) { show(s.url); st.textContent = 'Готово'; }
+                else if (s.error) st.innerHTML = '<span class="err">' + s.error + '</span>';
+                else if (busy) st.textContent = 'Ещё генерируется…';
+                else st.textContent = 'Готовых заданий нет.';
+            }).catch(function(e){
+                st.innerHTML = '<span class="err">' + e.message + '</span>';
+            });
+        };
+
+        if (tg && tg.ready) { tg.ready(); }
+        setKind('photo');
+        load();
+    </script>
+</body>
+</html>"""
 
 @app.get('/')
 def index():
@@ -720,5 +767,5 @@ if __name__=='__main__':
     print('GenBot R2 start, port', int(env('PORT','8080')), flush=True)
     if TOKEN:
         threading.Thread(target=poll,daemon=True).start()
-    threading.Thread(target=watch,daemon=True).start()
+        threading.Thread(target=watch,daemon=True).start()
     app.run(host='0.0.0.0',port=int(env('PORT','8080')),threaded=True)
